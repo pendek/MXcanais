@@ -228,7 +228,7 @@ def main():
             print("   • Verifique se o download foi completo")
     
     print("\n" + "=" * 60)
-    input("Pressione Enter para fechar...")
+    # input("Pressione Enter para fechar...")  # Removido para ambiente automatizado
 
 if __name__ == "__main__":
     try:
@@ -237,4 +237,4 @@ if __name__ == "__main__":
         print("\n\nTeste interrompido pelo usuário")
     except Exception as e:
         print(f"\n❌ Erro inesperado no teste: {str(e)}")
-        input("Pressione Enter para fechar...")
+        # input("Pressione Enter para fechar...")  # Removido para ambiente automatizado
