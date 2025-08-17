@@ -400,6 +400,272 @@ class BrowserBackupRestore:
         
         return len(successful_restores) > 0
     
+    def extra_tools_menu(self):
+        """Menu de ferramentas extras"""
+        while True:
+            print("\n🛠️  FERRAMENTAS EXTRAS:")
+            print("1. 📊 Informações do Sistema")
+            print("2. 🔍 Verificar Navegadores Instalados") 
+            print("3. 🧹 Limpar Backups Antigos")
+            print("4. 📦 Compactar Backup Existente")
+            print("5. 📋 Exportar Lista de Extensões")
+            print("6. 🔙 Voltar ao Menu Principal")
+            
+            choice = input("\nEscolha uma opção (1-6): ").strip()
+            
+            if choice == "1":
+                self.show_system_info()
+            elif choice == "2":
+                self.check_browsers_status()
+            elif choice == "3":
+                self.clean_old_backups()
+            elif choice == "4":
+                self.compress_existing_backup()
+            elif choice == "5":
+                self.export_extensions_list()
+            elif choice == "6":
+                break
+            else:
+                print("❌ Opção inválida. Tente novamente.")
+            
+            if choice != "6":
+                input("\nPressione Enter para continuar...")
+    
+    def show_system_info(self):
+        """Mostra informações do sistema"""
+        print("\n📊 INFORMAÇÕES DO SISTEMA:")
+        print(f"🖥️  Sistema: {platform.platform()}")
+        print(f"👤 Usuário: {os.getlogin()}")
+        print(f"🏠 Pasta Home: {Path.home()}")
+        print(f"🖥️  Desktop: {self.desktop_path}")
+        print(f"📁 Pasta Backups: {self.backup_base_folder}")
+        
+        # Verificar espaço em disco
+        try:
+            import shutil
+            total, used, free = shutil.disk_usage(self.desktop_path)
+            free_gb = free / (1024**3)
+            total_gb = total / (1024**3)
+            print(f"💾 Espaço livre: {free_gb:.1f} GB de {total_gb:.1f} GB")
+        except:
+            print("💾 Não foi possível verificar espaço em disco")
+    
+    def check_browsers_status(self):
+        """Verifica status dos navegadores"""
+        print("\n🔍 STATUS DOS NAVEGADORES:")
+        
+        for browser, info in self.browser_paths.items():
+            print(f"\n🌐 {info['name']}:")
+            
+            # Verificar se está instalado
+            if browser == "firefox":
+                installed = info["data_path"].exists() and any(info["data_path"].iterdir())
+            else:
+                installed = info["data_path"].exists()
+            
+            if installed:
+                print("   ✅ Instalado")
+                print(f"   📁 Dados: {info['data_path']}")
+                
+                # Verificar se está rodando
+                if self.is_browser_running(browser):
+                    print("   🔴 Em execução")
+                else:
+                    print("   ⚪ Parado")
+                
+                # Verificar tamanho dos dados
+                try:
+                    if info["data_path"].exists():
+                        total_size = sum(f.stat().st_size for f in info["data_path"].rglob('*') if f.is_file())
+                        size_mb = total_size / (1024**2)
+                        print(f"   📦 Tamanho: {size_mb:.1f} MB")
+                except:
+                    print("   📦 Tamanho: Não calculado")
+            else:
+                print("   ❌ Não instalado")
+    
+    def clean_old_backups(self):
+        """Remove backups antigos"""
+        print("\n🧹 LIMPAR BACKUPS ANTIGOS:")
+        
+        if not self.backup_base_folder.exists():
+            print("❌ Nenhuma pasta de backup encontrada")
+            return
+        
+        backup_folders = [f for f in self.backup_base_folder.iterdir() 
+                         if f.is_dir() and f.name.startswith("Backup_")]
+        
+        if len(backup_folders) <= 1:
+            print("✅ Apenas 1 backup encontrado. Nada para limpar.")
+            return
+        
+        # Ordenar por data (mais antigos primeiro)
+        backup_folders.sort(key=lambda x: x.name)
+        
+        print(f"📊 Total de backups: {len(backup_folders)}")
+        print("💡 Dica: Mantenha pelo menos 2-3 backups recentes")
+        
+        try:
+            keep_count = int(input("\nQuantos backups mais recentes manter? (padrão: 3): ") or "3")
+            
+            if keep_count >= len(backup_folders):
+                print("✅ Todos os backups serão mantidos")
+                return
+            
+            to_delete = backup_folders[:-keep_count] if keep_count > 0 else backup_folders
+            
+            print(f"\n🗑️  Backups que serão removidos ({len(to_delete)}):")
+            for folder in to_delete:
+                # Calcular tamanho
+                try:
+                    total_size = sum(f.stat().st_size for f in folder.rglob('*') if f.is_file())
+                    size_mb = total_size / (1024**2)
+                    print(f"   📁 {folder.name} ({size_mb:.1f} MB)")
+                except:
+                    print(f"   📁 {folder.name}")
+            
+            if input(f"\nConfirmar remoção de {len(to_delete)} backups? (s/n): ").lower() == 's':
+                removed = 0
+                freed_space = 0
+                
+                for folder in to_delete:
+                    try:
+                        # Calcular espaço liberado
+                        folder_size = sum(f.stat().st_size for f in folder.rglob('*') if f.is_file())
+                        freed_space += folder_size
+                        
+                        # Remover pasta
+                        shutil.rmtree(folder)
+                        removed += 1
+                        print(f"✅ Removido: {folder.name}")
+                    except Exception as e:
+                        print(f"❌ Erro ao remover {folder.name}: {str(e)}")
+                
+                freed_mb = freed_space / (1024**2)
+                print(f"\n✅ Limpeza concluída:")
+                print(f"   📊 Backups removidos: {removed}")
+                print(f"   💾 Espaço liberado: {freed_mb:.1f} MB")
+            else:
+                print("❌ Operação cancelada")
+                
+        except ValueError:
+            print("❌ Número inválido")
+    
+    def compress_existing_backup(self):
+        """Compacta um backup existente"""
+        print("\n📦 COMPACTAR BACKUP EXISTENTE:")
+        
+        backup_folder = self.select_backup_folder()
+        if not backup_folder:
+            return
+        
+        zip_file = backup_folder.with_suffix('.zip')
+        
+        if zip_file.exists():
+            if input(f"⚠️  Arquivo {zip_file.name} já existe. Substituir? (s/n): ").lower() != 's':
+                return
+        
+        try:
+            print(f"📦 Compactando {backup_folder.name}...")
+            
+            with zipfile.ZipFile(zip_file, 'w', zipfile.ZIP_DEFLATED) as zipf:
+                for file in backup_folder.rglob('*'):
+                    if file.is_file():
+                        zipf.write(file, file.relative_to(backup_folder))
+            
+            # Verificar tamanhos
+            original_size = sum(f.stat().st_size for f in backup_folder.rglob('*') if f.is_file())
+            compressed_size = zip_file.stat().st_size
+            
+            original_mb = original_size / (1024**2)
+            compressed_mb = compressed_size / (1024**2)
+            compression_ratio = (1 - compressed_size/original_size) * 100
+            
+            print(f"✅ Compactação concluída:")
+            print(f"   📁 Original: {original_mb:.1f} MB")
+            print(f"   📦 Compactado: {compressed_mb:.1f} MB")
+            print(f"   📈 Economia: {compression_ratio:.1f}%")
+            print(f"   💾 Arquivo: {zip_file}")
+            
+            if input("\n🗑️  Remover pasta original após compactação? (s/n): ").lower() == 's':
+                shutil.rmtree(backup_folder)
+                print("✅ Pasta original removida")
+                
+        except Exception as e:
+            print(f"❌ Erro na compactação: {str(e)}")
+    
+    def export_extensions_list(self):
+        """Exporta lista de extensões instaladas"""
+        print("\n📋 EXPORTAR LISTA DE EXTENSÕES:")
+        
+        extensions_found = False
+        export_data = {
+            "export_date": datetime.now().isoformat(),
+            "browsers": {}
+        }
+        
+        for browser, info in self.browser_paths.items():
+            if browser == "firefox":
+                continue  # Firefox tem estrutura diferente, implementar depois
+            
+            extensions_path = info["data_path"] / "Default" / "Extensions"
+            
+            if extensions_path.exists():
+                extensions = []
+                
+                for ext_folder in extensions_path.iterdir():
+                    if ext_folder.is_dir() and len(ext_folder.name) == 32:  # ID da extensão
+                        # Procurar arquivo manifest.json
+                        for version_folder in ext_folder.iterdir():
+                            manifest_file = version_folder / "manifest.json"
+                            if manifest_file.exists():
+                                try:
+                                    with open(manifest_file, 'r', encoding='utf-8') as f:
+                                        manifest = json.load(f)
+                                    
+                                    extension_info = {
+                                        "id": ext_folder.name,
+                                        "name": manifest.get("name", "Desconhecido"),
+                                        "version": manifest.get("version", "N/A"),
+                                        "description": manifest.get("description", ""),
+                                    }
+                                    extensions.append(extension_info)
+                                    break
+                                except:
+                                    continue
+                
+                if extensions:
+                    extensions_found = True
+                    export_data["browsers"][info["name"]] = extensions
+                    print(f"🌐 {info['name']}: {len(extensions)} extensões encontradas")
+        
+        if not extensions_found:
+            print("❌ Nenhuma extensão encontrada nos navegadores")
+            return
+        
+        # Salvar arquivo de exportação
+        export_file = self.desktop_path / "lista_extensoes_navegador.json"
+        
+        try:
+            with open(export_file, 'w', encoding='utf-8') as f:
+                json.dump(export_data, f, indent=2, ensure_ascii=False)
+            
+            print(f"\n✅ Lista exportada para: {export_file}")
+            
+            # Mostrar resumo
+            total_extensions = sum(len(exts) for exts in export_data["browsers"].values())
+            print(f"📊 Total de extensões: {total_extensions}")
+            
+            for browser, extensions in export_data["browsers"].items():
+                print(f"\n🌐 {browser} ({len(extensions)} extensões):")
+                for ext in extensions[:5]:  # Mostrar apenas as primeiras 5
+                    print(f"   • {ext['name']} v{ext['version']}")
+                if len(extensions) > 5:
+                    print(f"   ... e mais {len(extensions) - 5}")
+                    
+        except Exception as e:
+            print(f"❌ Erro ao exportar: {str(e)}")
+    
     def detect_installed_browsers(self) -> List[str]:
         """Detecta quais navegadores estão instalados"""
         installed = []
