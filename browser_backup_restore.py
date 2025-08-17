@@ -633,18 +633,32 @@ def main():
     print("=" * 60)
     print("🔄 BACKUP E RESTAURAÇÃO DE NAVEGADORES WINDOWS")
     print("   Suporte: Chrome, Edge, Firefox")
+    print("   Versão: 1.0 | Criado para migração de dados")
     print("=" * 60)
     
     backup_restore = BrowserBackupRestore()
+    
+    # Verificar se há backups disponíveis na primeira execução
+    backup_folders = []
+    if backup_restore.backup_base_folder.exists():
+        backup_folders = [f for f in backup_restore.backup_base_folder.iterdir() 
+                         if f.is_dir() and f.name.startswith("Backup_")]
+    
+    # Mostrar estatísticas se há backups
+    if backup_folders:
+        total_backups = len(backup_folders)
+        latest_backup = max(backup_folders, key=lambda x: x.name)
+        print(f"💾 {total_backups} backup(s) encontrado(s) | Mais recente: {latest_backup.name}")
     
     while True:
         print("\n📋 MENU PRINCIPAL:")
         print("1. 💾 Criar Backup Completo")
         print("2. 🔄 Restaurar do Backup")
         print("3. 📂 Listar Backups Disponíveis")
-        print("4. ❌ Sair")
+        print("4. 🛠️  Ferramentas Extras")
+        print("5. ❌ Sair")
         
-        choice = input("\nEscolha uma opção (1-4): ").strip()
+        choice = input("\nEscolha uma opção (1-5): ").strip()
         
         if choice == "1":
             backup_restore.create_full_backup()
@@ -656,6 +670,9 @@ def main():
             backup_restore.list_available_backups()
             
         elif choice == "4":
+            backup_restore.extra_tools_menu()
+            
+        elif choice == "5":
             print("👋 Saindo... Até logo!")
             break
             
