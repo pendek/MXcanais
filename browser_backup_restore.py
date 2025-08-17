@@ -319,10 +319,10 @@ def main():
             backup_restore.create_full_backup()
             
         elif choice == "2":
-            print("🔄 Funcionalidade de restauração será implementada em breve...")
+            backup_restore.restore_from_backup()
             
         elif choice == "3":
-            print("📂 Funcionalidade de listagem será implementada em breve...")
+            backup_restore.list_available_backups()
             
         elif choice == "4":
             print("👋 Saindo... Até logo!")
