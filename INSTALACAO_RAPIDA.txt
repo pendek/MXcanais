@@ -1,0 +1,106 @@
+🚀 INSTALAÇÃO RÁPIDA - Script de Backup de Navegadores
+===============================================================
+
+REQUISITOS:
+-----------
+✅ Windows 7/8/10/11
+✅ Python 3.7+ (baixar em: https://python.org/downloads)
+   ⚠️ IMPORTANTE: Marque "Add Python to PATH" durante instalação
+
+MÉTODO 1 - Execução Direta (Recomendado):
+-----------------------------------------
+1. Baixe os arquivos:
+   📄 browser_backup_restore.py
+   📄 executar_backup.bat
+
+2. Coloque ambos na mesma pasta (ex: Desktop)
+
+3. Clique duas vezes em: executar_backup.bat
+
+4. Pronto! O script será executado automaticamente
+
+
+MÉTODO 2 - Via Linha de Comando:
+--------------------------------
+1. Abra o Prompt de Comando (cmd)
+2. Navegue até a pasta dos arquivos:
+   cd "C:\caminho\para\pasta"
+3. Execute:
+   python browser_backup_restore.py
+
+
+MÉTODO 3 - Criar Executável (.exe):
+-----------------------------------
+1. Instale PyInstaller:
+   pip install pyinstaller
+
+2. Crie o executável:
+   pyinstaller --onefile --console browser_backup_restore.py
+
+3. O .exe será criado na pasta "dist/"
+
+
+PRIMEIRO USO:
+-------------
+1. ⚠️ FECHE TODOS OS NAVEGADORES antes de usar
+2. Execute o script
+3. Escolha opção "1 - Criar Backup Completo"
+4. Aguarde o processo (alguns minutos)
+5. Backup será criado em: Desktop/Browser_Backups/
+
+
+RESTAURAR EM MÁQUINA NOVA:
+--------------------------
+1. Copie a pasta "Browser_Backups" para o Desktop da máquina nova
+2. Copie os arquivos do script para a máquina nova
+3. ⚠️ Instale Python na máquina nova se necessário
+4. Execute o script
+5. Escolha opção "2 - Restaurar do Backup"
+6. Selecione o backup desejado
+7. Escolha "Restaurar Tudo"
+
+
+SOLUÇÃO DE PROBLEMAS:
+--------------------
+❌ "Python não encontrado"
+   → Instale Python e marque "Add to PATH"
+   → Reinicie o computador após instalar
+
+❌ "Navegador em execução"
+   → Feche completamente todos os navegadores
+   → Verifique no Gerenciador de Tarefas se há processos
+
+❌ "Permissão negada"
+   → Execute como Administrador
+   → Botão direito → "Executar como administrador"
+
+❌ Senhas não funcionam após restauração
+   → Normal - chaves de criptografia são diferentes
+   → Use Google Password Manager ou similar
+   → Ou importe senhas manualmente
+
+❌ Script não abre
+   → Verifique se Python está instalado
+   → Teste no Prompt: python --version
+
+
+DICAS IMPORTANTES:
+------------------
+💡 Faça backup regularmente (mensal)
+💡 Teste a restauração antes de precisar
+💡 Mantenha 2-3 backups recentes
+💡 Use compressão ZIP para economizar espaço
+💡 Favoritos sempre funcionam 100%
+💡 Extensões podem precisar reativação manual
+
+
+SUPORTE:
+--------
+📧 Em caso de dúvidas, guarde este arquivo e os logs de erro
+🔧 Use a opção "Ferramentas Extras" para diagnósticos
+📊 Verifique "Informações do Sistema" se houver problemas
+
+
+===============================================================
+Versão 1.0 | Script criado para facilitar migração de dados
+===============================================================
