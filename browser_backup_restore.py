@@ -69,6 +69,337 @@ class BrowserBackupRestore:
             
         return backup_folder
     
+    def list_available_backups(self) -> List[Tuple[Path, Dict]]:
+        """Lista todos os backups disponíveis"""
+        print("\n📂 BACKUPS DISPONÍVEIS:")
+        
+        if not self.backup_base_folder.exists():
+            print("❌ Nenhuma pasta de backup encontrada na área de trabalho")
+            return []
+        
+        backups = []
+        backup_folders = [f for f in self.backup_base_folder.iterdir() 
+                         if f.is_dir() and f.name.startswith("Backup_")]
+        
+        if not backup_folders:
+            print("❌ Nenhum backup encontrado")
+            return []
+        
+        # Ordenar por data (mais recente primeiro)
+        backup_folders.sort(key=lambda x: x.name, reverse=True)
+        
+        for i, backup_folder in enumerate(backup_folders, 1):
+            info_file = backup_folder / "backup_info.json"
+            
+            if info_file.exists():
+                try:
+                    with open(info_file, 'r', encoding='utf-8') as f:
+                        backup_info = json.load(f)
+                    
+                    # Formatar data
+                    created_at = backup_info.get('created_at', 'N/A')
+                    if created_at != 'N/A':
+                        try:
+                            dt = datetime.strptime(created_at, "%Y%m%d_%H%M%S")
+                            formatted_date = dt.strftime("%d/%m/%Y às %H:%M:%S")
+                        except:
+                            formatted_date = created_at
+                    else:
+                        formatted_date = "Data desconhecida"
+                    
+                    browsers = backup_info.get('browsers_backed_up', [])
+                    total_browsers = backup_info.get('total_browsers', 0)
+                    
+                    print(f"\n{i}. 📅 {formatted_date}")
+                    print(f"   📁 {backup_folder.name}")
+                    print(f"   🌐 Navegadores: {total_browsers} ({', '.join(browsers)})")
+                    
+                    # Calcular tamanho da pasta
+                    total_size = sum(f.stat().st_size for f in backup_folder.rglob('*') if f.is_file())
+                    size_mb = total_size / (1024 * 1024)
+                    print(f"   📦 Tamanho: {size_mb:.1f} MB")
+                    
+                    backups.append((backup_folder, backup_info))
+                    
+                except Exception as e:
+                    print(f"⚠️  Erro ao ler backup {backup_folder.name}: {str(e)}")
+        
+        return backups
+    
+    def select_backup_folder(self) -> Optional[Path]:
+        """Permite ao usuário selecionar uma pasta de backup"""
+        backups = self.list_available_backups()
+        
+        if not backups:
+            return None
+        
+        while True:
+            try:
+                choice = input(f"\nEscolha um backup (1-{len(backups)}) ou 0 para cancelar: ").strip()
+                
+                if choice == "0":
+                    return None
+                
+                index = int(choice) - 1
+                if 0 <= index < len(backups):
+                    return backups[index][0]
+                else:
+                    print(f"❌ Opção inválida. Digite um número entre 1 e {len(backups)}")
+                    
+            except ValueError:
+                print("❌ Digite apenas números")
+    
+    def restore_chrome_edge_data(self, browser: str, backup_folder: Path, target_path: Optional[Path] = None) -> bool:
+        """Restaura dados do Chrome ou Edge"""
+        try:
+            browser_info = self.browser_paths[browser]
+            browser_backup_folder = backup_folder / browser_info["name"]
+            
+            if not browser_backup_folder.exists():
+                print(f"❌ Backup do {browser_info['name']} não encontrado")
+                return False
+            
+            # Verificar se navegador está rodando
+            if self.is_browser_running(browser):
+                print(f"⚠️  {browser_info['name']} está em execução. Feche o navegador antes da restauração.")
+                input("Pressione Enter após fechar o navegador...")
+            
+            # Usar caminho padrão se não especificado
+            if target_path is None:
+                target_path = browser_info["data_path"]
+            
+            # Criar pasta de destino se não existir
+            target_path.mkdir(parents=True, exist_ok=True)
+            
+            # Ler manifest do backup
+            manifest_file = browser_backup_folder / "backup_manifest.json"
+            if manifest_file.exists():
+                with open(manifest_file, 'r', encoding='utf-8') as f:
+                    manifest = json.load(f)
+                copied_files = manifest.get('copied_files', [])
+            else:
+                # Se não há manifest, listar todos os arquivos
+                copied_files = [str(f.relative_to(browser_backup_folder)) 
+                              for f in browser_backup_folder.rglob('*') if f.is_file()]
+            
+            restored_files = 0
+            
+            for file_path in copied_files:
+                source_file = browser_backup_folder / file_path
+                dest_file = target_path / file_path
+                
+                if source_file.exists():
+                    # Criar diretórios se necessário
+                    dest_file.parent.mkdir(parents=True, exist_ok=True)
+                    
+                    # Fazer backup do arquivo existente se houver
+                    if dest_file.exists():
+                        backup_existing = dest_file.with_suffix(dest_file.suffix + '.backup')
+                        shutil.copy2(dest_file, backup_existing)
+                    
+                    if source_file.is_file():
+                        shutil.copy2(source_file, dest_file)
+                        restored_files += 1
+                    elif source_file.is_dir():
+                        if dest_file.exists():
+                            shutil.rmtree(dest_file)
+                        shutil.copytree(source_file, dest_file)
+                        restored_files += 1
+            
+            print(f"✅ Restauração do {browser_info['name']} concluída ({restored_files} arquivos)")
+            return True
+            
+        except Exception as e:
+            print(f"❌ Erro na restauração do {browser}: {str(e)}")
+            return False
+    
+    def restore_firefox_data(self, backup_folder: Path, target_path: Optional[Path] = None) -> bool:
+        """Restaura dados do Firefox"""
+        try:
+            firefox_info = self.browser_paths["firefox"]
+            firefox_backup_folder = backup_folder / firefox_info["name"]
+            
+            if not firefox_backup_folder.exists():
+                print("❌ Backup do Firefox não encontrado")
+                return False
+            
+            # Verificar se Firefox está rodando
+            if self.is_browser_running("firefox"):
+                print("⚠️  Firefox está em execução. Feche o navegador antes da restauração.")
+                input("Pressione Enter após fechar o Firefox...")
+            
+            # Usar caminho padrão se não especificado
+            if target_path is None:
+                target_path = firefox_info["data_path"]
+            
+            # Criar pasta de perfis se não existir
+            target_path.mkdir(parents=True, exist_ok=True)
+            
+            # Restaurar cada perfil
+            profile_folders = [p for p in firefox_backup_folder.iterdir() 
+                             if p.is_dir() and not p.name.startswith('.')]
+            
+            restored_profiles = 0
+            
+            for profile_backup in profile_folders:
+                profile_name = profile_backup.name
+                profile_target = target_path / profile_name
+                
+                # Ler manifest do perfil
+                manifest_file = profile_backup / "backup_manifest.json"
+                if manifest_file.exists():
+                    with open(manifest_file, 'r', encoding='utf-8') as f:
+                        manifest = json.load(f)
+                    copied_files = manifest.get('copied_files', [])
+                else:
+                    copied_files = [str(f.relative_to(profile_backup)) 
+                                  for f in profile_backup.rglob('*') if f.is_file()]
+                
+                # Criar pasta do perfil
+                profile_target.mkdir(parents=True, exist_ok=True)
+                
+                restored_files = 0
+                
+                for file_path in copied_files:
+                    if file_path == "backup_manifest.json":
+                        continue
+                        
+                    source_item = profile_backup / file_path
+                    dest_item = profile_target / file_path
+                    
+                    if source_item.exists():
+                        # Criar diretórios se necessário
+                        dest_item.parent.mkdir(parents=True, exist_ok=True)
+                        
+                        # Fazer backup do arquivo existente se houver
+                        if dest_item.exists():
+                            backup_existing = dest_item.with_suffix(dest_item.suffix + '.backup')
+                            if dest_item.is_file():
+                                shutil.copy2(dest_item, backup_existing)
+                            else:
+                                shutil.copytree(dest_item, backup_existing, dirs_exist_ok=True)
+                        
+                        if source_item.is_file():
+                            shutil.copy2(source_item, dest_item)
+                            restored_files += 1
+                        elif source_item.is_dir():
+                            if dest_item.exists():
+                                shutil.rmtree(dest_item)
+                            shutil.copytree(source_item, dest_item)
+                            restored_files += 1
+                
+                print(f"   ✅ Perfil {profile_name}: {restored_files} arquivos restaurados")
+                restored_profiles += 1
+            
+            print(f"✅ Restauração do Firefox concluída ({restored_profiles} perfis)")
+            return True
+            
+        except Exception as e:
+            print(f"❌ Erro na restauração do Firefox: {str(e)}")
+            return False
+    
+    def restore_from_backup(self) -> bool:
+        """Restaura dados de um backup selecionado"""
+        print("\n🔄 RESTAURAR DO BACKUP")
+        
+        # Selecionar backup
+        backup_folder = self.select_backup_folder()
+        if not backup_folder:
+            print("❌ Nenhum backup selecionado")
+            return False
+        
+        # Ler informações do backup
+        info_file = backup_folder / "backup_info.json"
+        if not info_file.exists():
+            print("❌ Arquivo de informações do backup não encontrado")
+            return False
+        
+        with open(info_file, 'r', encoding='utf-8') as f:
+            backup_info = json.load(f)
+        
+        browsers_in_backup = backup_info.get('browsers_backed_up', [])
+        print(f"\n📋 Navegadores no backup: {', '.join(browsers_in_backup)}")
+        
+        # Opções de restauração
+        print("\n🔄 OPÇÕES DE RESTAURAÇÃO:")
+        print("1. 📦 Restaurar Tudo (Recomendado)")
+        print("2. 🎯 Restauração Seletiva")
+        print("3. ❌ Cancelar")
+        
+        choice = input("\nEscolha uma opção (1-3): ").strip()
+        
+        if choice == "3":
+            return False
+        
+        # Avisos importantes
+        print("\n⚠️  IMPORTANTE:")
+        print("   • Feche todos os navegadores antes de continuar")
+        print("   • Os dados atuais serão substituídos")
+        print("   • Uma cópia de segurança dos dados atuais será criada")
+        
+        if input("\nDeseja continuar? (s/n): ").lower() != 's':
+            print("❌ Restauração cancelada")
+            return False
+        
+        successful_restores = []
+        
+        if choice == "1":
+            # Restaurar tudo
+            browser_mapping = {
+                "Google Chrome": "chrome",
+                "Microsoft Edge": "edge", 
+                "Mozilla Firefox": "firefox"
+            }
+            
+            for browser_name in browsers_in_backup:
+                browser_key = browser_mapping.get(browser_name)
+                if browser_key:
+                    print(f"\n🔄 Restaurando {browser_name}...")
+                    
+                    if browser_key == "firefox":
+                        success = self.restore_firefox_data(backup_folder)
+                    else:
+                        success = self.restore_chrome_edge_data(browser_key, backup_folder)
+                    
+                    if success:
+                        successful_restores.append(browser_name)
+        
+        elif choice == "2":
+            # Restauração seletiva
+            print("\n🎯 RESTAURAÇÃO SELETIVA:")
+            for i, browser_name in enumerate(browsers_in_backup, 1):
+                if input(f"   {i}. Restaurar {browser_name}? (s/n): ").lower().startswith('s'):
+                    browser_mapping = {
+                        "Google Chrome": "chrome",
+                        "Microsoft Edge": "edge", 
+                        "Mozilla Firefox": "firefox"
+                    }
+                    
+                    browser_key = browser_mapping.get(browser_name)
+                    if browser_key:
+                        print(f"\n🔄 Restaurando {browser_name}...")
+                        
+                        if browser_key == "firefox":
+                            success = self.restore_firefox_data(backup_folder)
+                        else:
+                            success = self.restore_chrome_edge_data(browser_key, backup_folder)
+                        
+                        if success:
+                            successful_restores.append(browser_name)
+        
+        # Relatório final
+        print(f"\n✅ Restauração concluída!")
+        print(f"🔢 Navegadores restaurados: {len(successful_restores)} de {len(browsers_in_backup)}")
+        
+        if successful_restores:
+            print(f"✅ Sucesso: {', '.join(successful_restores)}")
+            print("\n📋 PRÓXIMOS PASSOS:")
+            print("   1. Abra os navegadores para verificar se tudo está funcionando")
+            print("   2. Verifique se suas senhas, favoritos e extensões foram restaurados")
+            print("   3. Se algo não funcionou, os arquivos originais têm backup (.backup)")
+        
+        return len(successful_restores) > 0
+    
     def detect_installed_browsers(self) -> List[str]:
         """Detecta quais navegadores estão instalados"""
         installed = []
